@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                Int                @id @default(autoincrement())
+  name              String
+  email             String             @unique
+  passwordHash      String
+  createdAt         DateTime           @default(now())
+  notificationReads NotificationRead[]
+}
+
+enum ProjectSection {
+  HYDRO
+  TRANSMISSION_LINE
+}
+
+enum LicenseType {
+  PPA
+  SURVEY_LICENSE
+  GENERATION_LICENSE
+}
+
+model Project {
+  id        Int       @id @default(autoincrement())
+  name      String
+  createdAt DateTime  @default(now())
+  licenses  License[]
+}
+
+model License {
+  id                Int                @id @default(autoincrement())
+  section           ProjectSection
+  type              LicenseType
+  obtainedDate      DateTime?
+  expiryDate        DateTime?
+  updatedAt         DateTime           @updatedAt
+  projectId         Int
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  notificationReads NotificationRead[]
+
+  @@unique([projectId, section, type])
+}
+
+// Remembers which reminder stage each user has already read for a license
+model NotificationRead {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  licenseId Int
+  stage     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  license   License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, licenseId, stage])
+}
