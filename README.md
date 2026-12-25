@@ -87,7 +87,7 @@ Settings are read from environment variables. On your own computer, put them in 
 | Variable | Description | Default |
 |---|---|---|
 | `PORT` | Port the API listens on | `5000` |
-| `CORS_ORIGIN` | Address of the web app allowed to call the API | `http://localhost:5173` |
+| `CORS_ORIGIN` | Address of the web app allowed to call the API; several may be given, separated by commas | `http://localhost:5173` |
 | `JWT_SECRET` | Secret used to sign session tokens. **Change it in production** | `dev-secret-change-me` |
 | `DATABASE_URL` | Supabase Postgres connection string. **When set, data is stored in Supabase** | _(local files)_ |
 | `SUPABASE_URL` | Supabase project URL, e.g. `https://abcd.supabase.co` | Required with `DATABASE_URL` |
