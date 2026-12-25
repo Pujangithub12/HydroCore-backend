@@ -66,18 +66,18 @@ router.get("/:collection/:id", (req: AuthedRequest, res) => {
   res.json(col(req) === "documents" ? withRights(row, uid(req)) : row);
 });
 
-router.post("/:collection", (req: AuthedRequest, res) => {
+router.post("/:collection", async (req: AuthedRequest, res) => {
   if (!req.body || typeof req.body !== "object") return res.status(400).json({ message: "Body required" });
   const body = bodyOf(req);
   if (col(req) === "documents") {
     if (badAttachment(body, [], uid(req))) return res.status(403).json({ message: "You cannot attach that file" });
     Object.assign(body, cleanAccess(body));
   }
-  const row = db.insert(col(req), { ...body, createdBy: uid(req) });
+  const row = await db.insert(col(req), { ...body, createdBy: uid(req) });
   res.status(201).json(col(req) === "documents" ? withRights(row, uid(req)) : row);
 });
 
-router.put("/:collection/:id", (req: AuthedRequest, res) => {
+router.put("/:collection/:id", async (req: AuthedRequest, res) => {
   const body = bodyOf(req);
   if (col(req) === "documents") {
     const doc = db.get("documents", req.params.id);
@@ -99,20 +99,20 @@ router.put("/:collection/:id", (req: AuthedRequest, res) => {
       if (!doc.createdBy && changesAccess) body.createdBy = uid(req);
     }
     if (badAttachment(body, doc.attachments, uid(req))) return res.status(403).json({ message: "You cannot attach that file" });
-    const row = db.update("documents", doc.id, body)!;
+    const row = (await db.update("documents", doc.id, body))!;
     return res.json(withRights(row, uid(req)));
   }
-  const row = db.update(col(req), req.params.id, body);
+  const row = await db.update(col(req), req.params.id, body);
   row ? res.json(row) : res.status(404).json({ message: "Not found" });
 });
 
-router.delete("/:collection/:id", (req: AuthedRequest, res) => {
+router.delete("/:collection/:id", async (req: AuthedRequest, res) => {
   if (col(req) === "documents") {
     const doc = db.get("documents", req.params.id);
     if (!doc || docLevel(doc, uid(req)) === "none") return res.status(404).json({ message: "Not found" });
     if (!canEdit(doc, uid(req))) return res.status(403).json({ message: "Only the owner can delete this document" });
   }
-  db.remove(col(req), req.params.id) ? res.status(204).end() : res.status(404).json({ message: "Not found" });
+  (await db.remove(col(req), req.params.id)) ? res.status(204).end() : res.status(404).json({ message: "Not found" });
 });
 
 export default router;

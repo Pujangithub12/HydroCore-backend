@@ -18,11 +18,11 @@ export const roleOf = (u?: db.Row): Role => (isRole(u?.role) ? u!.role : "user")
  * There must always be a Super Admin. If there is none (e.g. accounts made before roles existed),
  * the oldest account becomes one.
  */
-function ensureSuperAdmin() {
+async function ensureSuperAdmin() {
   const users = db.list("users");
   if (!users.length || users.some((u) => roleOf(u) === "superadmin")) return;
   const oldest = [...users].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0]!;
-  db.update("users", oldest.id, { role: "superadmin" });
+  await db.update("users", oldest.id, { role: "superadmin" });
 }
 
 const publicUser = (u: db.Row) => ({
@@ -35,8 +35,8 @@ const publicUser = (u: db.Row) => ({
 });
 
 /** Only a Super Admin may continue. */
-function requireSuperAdmin(req: AuthedRequest, res: import("express").Response, next: import("express").NextFunction) {
-  ensureSuperAdmin();
+async function requireSuperAdmin(req: AuthedRequest, res: import("express").Response, next: import("express").NextFunction) {
+  await ensureSuperAdmin();
   if (roleOf(db.get("users", req.user!.id)) !== "superadmin") {
     return res.status(403).json({ message: "Only a Super Admin can do this" });
   }
@@ -62,7 +62,7 @@ router.post("/signup", async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 10);
   // The very first account runs the system; everyone after starts as a normal user.
   const role: Role = db.list("users").length === 0 ? "superadmin" : "user";
-  const user = db.insert("users", { name, email, organization: organization || "", passwordHash, role });
+  const user = await db.insert("users", { name, email, organization: organization || "", passwordHash, role });
 
   res.status(201).json({ token: signToken(user), user: publicUser(user) });
 });
@@ -79,20 +79,20 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ message: "Invalid email or password" });
   }
 
-  ensureSuperAdmin();
+  await ensureSuperAdmin();
   res.json({ token: signToken(user), user: publicUser(db.get("users", user.id)!) });
 });
 
-router.get("/me", requireAuth, (req: AuthedRequest, res) => {
-  ensureSuperAdmin();
+router.get("/me", requireAuth, async (req: AuthedRequest, res) => {
+  await ensureSuperAdmin();
   const user = db.get("users", req.user!.id);
   if (!user) return res.status(401).json({ message: "Account no longer exists" });
   res.json({ user: publicUser(user) });
 });
 
 /** Everyone with an account, for choosing who can see a document. */
-router.get("/users", requireAuth, (_req, res) => {
-  ensureSuperAdmin();
+router.get("/users", requireAuth, async (_req, res) => {
+  await ensureSuperAdmin();
   res.json(
     db
       .list("users")
@@ -103,7 +103,7 @@ router.get("/users", requireAuth, (_req, res) => {
 
 const superAdminCount = () => db.list("users").filter((u) => roleOf(u) === "superadmin").length;
 
-router.put("/users/:id/role", requireAuth, requireSuperAdmin, (req: AuthedRequest, res) => {
+router.put("/users/:id/role", requireAuth, requireSuperAdmin, async (req: AuthedRequest, res) => {
   const target = db.get("users", req.params.id);
   if (!target) return res.status(404).json({ message: "User not found" });
   const role = req.body?.role;
@@ -111,10 +111,10 @@ router.put("/users/:id/role", requireAuth, requireSuperAdmin, (req: AuthedReques
   if (roleOf(target) === "superadmin" && role !== "superadmin" && superAdminCount() <= 1) {
     return res.status(400).json({ message: "There must be at least one Super Admin" });
   }
-  res.json(publicUser(db.update("users", target.id, { role })!));
+  res.json(publicUser((await db.update("users", target.id, { role }))!));
 });
 
-router.delete("/users/:id", requireAuth, requireSuperAdmin, (req: AuthedRequest, res) => {
+router.delete("/users/:id", requireAuth, requireSuperAdmin, async (req: AuthedRequest, res) => {
   const target = db.get("users", req.params.id);
   if (!target) return res.status(404).json({ message: "User not found" });
   if (target.id === req.user!.id) return res.status(400).json({ message: "You cannot remove your own account" });
@@ -125,17 +125,17 @@ router.delete("/users/:id", requireAuth, requireSuperAdmin, (req: AuthedRequest,
   for (const d of db.list("documents").filter((d) => d.createdBy === target.id)) {
     const grants = { ...((d.grants ?? {}) as Record<string, unknown>) };
     delete grants[target.id];
-    db.update("documents", d.id, { createdBy: req.user!.id, grants });
+    await db.update("documents", d.id, { createdBy: req.user!.id, grants });
   }
   for (const d of db.list("documents")) {
     const grants = (d.grants ?? {}) as Record<string, unknown>;
     if (target.id in grants) {
       const next = { ...grants };
       delete next[target.id];
-      db.update("documents", d.id, { grants: next });
+      await db.update("documents", d.id, { grants: next });
     }
   }
-  db.remove("users", target.id);
+  await db.remove("users", target.id);
   res.status(204).end();
 });
 

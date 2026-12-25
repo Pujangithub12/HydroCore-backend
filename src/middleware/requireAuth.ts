@@ -3,7 +3,8 @@ import jwt from "jsonwebtoken";
 
 export const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-me";
 
-export type AuthedRequest = Request & { user?: { id: string; email: string } };
+// Route parameters here are always single values, never lists.
+export type AuthedRequest = Request<Record<string, string>> & { user?: { id: string; email: string } };
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
