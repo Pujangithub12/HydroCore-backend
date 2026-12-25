@@ -69,6 +69,18 @@ JWT_SECRET="a-long-random-string" CORS_ORIGIN="https://hydrocore.example.com" np
 
 Always set your own `JWT_SECRET` in production, and back up the data folder regularly.
 
+### Deploy on Render
+
+Create a **Web Service** from this repository with:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm install && npm run build` |
+| Start command | `npm start` |
+| Environment | `JWT_SECRET`, `CORS_ORIGIN` (the frontend's address), `DATA_DIR` (see below) |
+
+Render's normal file system is wiped on every deploy and restart. Add a **persistent disk**, for example mounted at `/var/data`, and set `DATA_DIR=/var/data`, so accounts, records and uploads are kept.
+
 ## Configuration
 
 Settings are read from environment variables. The server does not load a `.env` file by itself, so set them in your shell, service manager or hosting platform.
@@ -85,6 +97,7 @@ Settings are read from environment variables. The server does not load a `.env` 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the server and restarts it when a source file changes |
+| `npm run build` | Type-checks the code (the server runs TypeScript directly, so nothing is compiled) |
 | `npm start` | Starts the server |
 
 ## API reference
