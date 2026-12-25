@@ -34,7 +34,27 @@ function required(name: string, ...alternatives: string[]) {
 
 const TABLE = "hydrocore_records";
 
+/** Why the key cannot work for this server, if it is clearly a public key; otherwise undefined. */
+function publicKeyProblem(key: string): string | undefined {
+  const fix = "Use the secret key (sb_secret_..., or the legacy service_role key) from Supabase > Project Settings > API Keys.";
+  if (key.startsWith("sb_publishable_")) return `SUPABASE_SECRET_KEY is the publishable (public) key. ${fix}`;
+  const payload = key.split(".")[1];
+  if (key.startsWith("eyJ") && payload) {
+    try {
+      const role = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).role;
+      if (role && role !== "service_role") return `SUPABASE_SECRET_KEY is the "${role}" (public) key. ${fix}`;
+    } catch {
+      // Not a readable token: let Supabase judge it.
+    }
+  }
+  return undefined;
+}
+
 function supabaseStore(): Store {
+  const secretKey = required("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY").trim();
+  const keyProblem = publicKeyProblem(secretKey);
+  if (keyProblem) throw new Error(keyProblem);
+
   const url = process.env.DATABASE_URL!;
   const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const pool = new Pool({
@@ -46,7 +66,7 @@ function supabaseStore(): Store {
   });
   pool.on("error", (e) => console.error("Database connection error:", e.message));
 
-  const supabase = createClient(required("SUPABASE_URL"), required("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY"), {
+  const supabase = createClient(required("SUPABASE_URL").trim(), secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const bucketName = process.env.SUPABASE_BUCKET || "hydrocore-files";
@@ -72,7 +92,12 @@ function supabaseStore(): Store {
       const { data: found } = await supabase.storage.getBucket(bucketName);
       if (!found) {
         const { error } = await supabase.storage.createBucket(bucketName, { public: false });
-        if (error && !/already exists/i.test(error.message)) throw new Error(`Could not create the storage bucket: ${error.message}`);
+        if (error && !/already exists/i.test(error.message)) {
+          const hint = /row-level security|unauthorized|403/i.test(error.message)
+            ? " The key in SUPABASE_SECRET_KEY is not allowed to manage Storage: use the secret key (sb_secret_..., or service_role), not the publishable or anon key."
+            : "";
+          throw new Error(`Could not create the storage bucket: ${error.message}.${hint}`);
+        }
       }
 
       const { rows } = await pool.query<{ collection: string; data: Row }>(
